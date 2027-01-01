@@ -882,4 +882,8 @@
     els.btnSyncNow.classList.remove("hidden");
     pullFromCloud(false);
   }
+  // Register Service Worker for offline support on GitHub Pages
+  if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+    navigator.serviceWorker.register("./sw.js").catch(() => {});
+  }
 })();
