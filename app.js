@@ -2,7 +2,7 @@
   const ACTIVE_SUBJECT_KEY = "active_subject_v1";
   const SYNC_CONFIG_KEY = "quiz_cloud_sync_v1";
   // (Tùy chọn) Dán sẵn Firebase Realtime Database URL của bạn vào đây để mọi máy tự nhận:
-  const DEFAULT_FIREBASE_URL = "";
+  const DEFAULT_FIREBASE_URL = "https://review-d7ff6-default-rtdb.asia-southeast1.firebasedatabase.app";
   const LETTERS = ["A", "B", "C", "D"];
   const SUBJECTS = window.SUBJECTS || {};
 
