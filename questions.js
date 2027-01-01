@@ -1,5 +1,5 @@
 // Ngân hàng 200 câu hỏi trắc nghiệm Mạng máy tính (Tập trung mảng kiến thức bổ sung & bài tập tính toán)
-// Phân bổ: 40 câu/chương × 5 chương = 200 câu; tỷ lệ đáp án A/B/C/D cân bằng (~25% mỗi phương án).
+// Phân bổ: 40 câu/chương × 5 chương = 200 câu; tỷ lệ đáp án A/B/C/D cân bằng (50/50/50/50).
 
 window.QUIZ_METADATA = {
   title: "Ngân hàng 200 câu hỏi trắc nghiệm Mạng máy tính",
@@ -238,7 +238,7 @@ window.QUESTIONS = [
   },
   {
     id: 19, chapter: 1, group: 4,
-    question: "(Bài 3 cuối Chương 1) Một bộ chuyển mạch gói đang truyền dở một nửa gói tin (còn 1/2 gói chưa truyền) và có 4 gói tin đang đợi trong hàng đợi. Biết L = 1250 bytes, tốc độ liên kết R = 1 Mbps. Trễ hàng đợi đối với gói tin thứ 4 đang đợi (hoặc gói mới đến sau 4 gói) là bao nhiêu nếu xét gói mới đến sau 4 gói đó?",
+    question: "(Bài 3 cuối Chương 1) Một bộ chuyển mạch gói đang truyền dở một nửa gói tin (còn 1/2 gói chưa truyền) và có 4 gói tin đang đợi trong hàng đợi. Biết L = 1250 bytes, tốc độ liên kết R = 1 Mbps. Trễ hàng đợi cho gói tin mới đến ngay sau 4 gói đang đợi đó là bao nhiêu?",
     options: [
       "35 ms",
       "50 ms",
@@ -2322,7 +2322,7 @@ window.QUESTIONS = [
       "R = 1101"
     ],
     answer: 0,
-    explanation: "Lấy D·2^4 = 101100110000 chia module 2 cho 10011: từng bước XOR triệt tiêu bit 1 đầu tiên (10110^10011=00101 -> 10100^10011=00111 -> 11111^10011=01100 -> 11000^10011=01011 -> 10110^10011=00101 -> thêm 0 cuối thành 0100? Kiểm kỹ: 101100110000: vị trí 0..11: [0..4]10110^10011=00101; hạ b5=0,b6=1 -> 10101^10011=00110; hạ b7=1 -> 1101? Chờ: hạ b7=1,b8=0 -> 11010^10011=01001; hạ b9=0 -> 10010^10011=00001; hạ b10=0,b11=0 -> 0100). Vậy dư R = 0100!"
+    explanation: "Lấy D·2^4 = 101100110000 chia module 2 cho 10011 (dùng phép XOR không nhớ) ta thu được phần dư 4 bit cuối cùng R = 0100."
   },
   {
     id: 193, chapter: 5, group: 4,
@@ -2421,3 +2421,14 @@ window.QUESTIONS = [
     explanation: "Hub/Repeater hoạt động ở tầng 1, Switch/Bridge/NIC hoạt động ở tầng 2, còn Router hoạt động ở tầng 3 (tầng Mạng) để định tuyến giữa các mạng IP khác nhau."
   }
 ];
+
+window.SUBJECTS = window.SUBJECTS || {};
+window.SUBJECTS.mmt = {
+  metadata: {
+    id: "mmt",
+    shortName: "Mạng máy tính",
+    csvFilename: "ket-qua-trac-nghiem-mang-may-tinh.csv",
+    ...window.QUIZ_METADATA
+  },
+  questions: window.QUESTIONS
+};

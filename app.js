@@ -1,8 +1,10 @@
 (() => {
-  const STORAGE_KEY = "mmt_quiz_state_v1";
+  const ACTIVE_SUBJECT_KEY = "active_subject_v1";
+  const SYNC_CONFIG_KEY = "quiz_cloud_sync_v1";
+  // (Tùy chọn) Dán sẵn Firebase Realtime Database URL của bạn vào đây để mọi máy tự nhận:
+  const DEFAULT_FIREBASE_URL = "";
   const LETTERS = ["A", "B", "C", "D"];
-  const QUESTIONS = window.QUESTIONS || [];
-  const META = window.QUIZ_METADATA || { chapters: [], groups: [] };
+  const SUBJECTS = window.SUBJECTS || {};
 
   const defaultState = {
     mode: "bank",
@@ -18,12 +20,19 @@
     revealed: {}
   };
 
-  let state = loadState();
+  let activeSubjectId = loadActiveSubject();
+  let state = loadState(activeSubjectId);
+  let syncConfig = loadSyncConfig();
+  let syncTimer = null;
   let examSession = null;
   let examInterval = null;
 
   // DOM Elements
   const els = {
+    appTitle: document.getElementById("appTitle"),
+    appSubtitle: document.getElementById("appSubtitle"),
+    subMmt: document.getElementById("subMmt"),
+    subOs: document.getElementById("subOs"),
     tabBank: document.getElementById("tabBank"),
     tabExam: document.getElementById("tabExam"),
     bankView: document.getElementById("bankView"),
@@ -41,6 +50,11 @@
     toggleInstantMode: document.getElementById("toggleInstantMode"),
     btnExportCsv: document.getElementById("btnExportCsv"),
     btnResetProgress: document.getElementById("btnResetProgress"),
+    syncDbUrl: document.getElementById("syncDbUrl"),
+    syncKeyInput: document.getElementById("syncKeyInput"),
+    btnSyncConnect: document.getElementById("btnSyncConnect"),
+    btnSyncNow: document.getElementById("btnSyncNow"),
+    syncStatus: document.getElementById("syncStatus"),
     questionCard: document.getElementById("questionCard"),
     emptyState: document.getElementById("emptyState"),
     btnClearFilters: document.getElementById("btnClearFilters"),
@@ -75,9 +89,35 @@
     examReviewList: document.getElementById("examReviewList")
   };
 
-  function loadState() {
+  function getActiveSubject() {
+    return SUBJECTS[activeSubjectId] || SUBJECTS.mmt || { metadata: { chapters: [], groups: [] }, questions: [] };
+  }
+
+  function getQuestions() {
+    return getActiveSubject().questions || [];
+  }
+
+  function getMeta() {
+    return getActiveSubject().metadata || { chapters: [], groups: [] };
+  }
+
+  function getStorageKey(subjectId) {
+    return subjectId === "os" ? "os_quiz_state_v1" : "mmt_quiz_state_v1";
+  }
+
+  function loadActiveSubject() {
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
+      const saved = localStorage.getItem(ACTIVE_SUBJECT_KEY);
+      if (saved && SUBJECTS[saved]) return saved;
+    } catch {
+      // Ignore
+    }
+    return "mmt";
+  }
+
+  function loadState(subjectId) {
+    try {
+      const raw = localStorage.getItem(getStorageKey(subjectId));
       if (!raw) return structuredClone(defaultState);
       const parsed = JSON.parse(raw);
       return {
@@ -91,26 +131,133 @@
     }
   }
 
-  function saveState() {
+  function saveState(skipCloudSync = false) {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      localStorage.setItem(ACTIVE_SUBJECT_KEY, activeSubjectId);
+      localStorage.setItem(getStorageKey(activeSubjectId), JSON.stringify(state));
     } catch {
       // Ignore storage quota errors
     }
+    if (!skipCloudSync) {
+      scheduleCloudPush();
+    }
   }
 
-  function getChapterName(id) {
-    const ch = META.chapters.find((c) => c.id === id);
-    return ch ? ch.name : `Chương ${id}`;
+  function loadSyncConfig() {
+    try {
+      const raw = localStorage.getItem(SYNC_CONFIG_KEY);
+      const parsed = raw ? JSON.parse(raw) : {};
+      return {
+        dbUrl: (parsed.dbUrl || DEFAULT_FIREBASE_URL || "").trim().replace(/\/+$/, ""),
+        syncKey: (parsed.syncKey || "").trim()
+      };
+    } catch {
+      return { dbUrl: DEFAULT_FIREBASE_URL, syncKey: "" };
+    }
+  }
+
+  function saveSyncConfig() {
+    try {
+      localStorage.setItem(SYNC_CONFIG_KEY, JSON.stringify(syncConfig));
+    } catch {
+      // Ignore
+    }
+  }
+
+  function setSyncStatus(text, type = "") {
+    if (!els.syncStatus) return;
+    els.syncStatus.textContent = text;
+    els.syncStatus.classList.remove("ok", "err");
+    if (type) els.syncStatus.classList.add(type);
+  }
+
+  function getCloudEndpoint() {
+    if (!syncConfig.dbUrl || !syncConfig.syncKey) return null;
+    const safeKey = syncConfig.syncKey.replace(/[^a-zA-Z0-9_-]/g, "_");
+    return `${syncConfig.dbUrl}/quiz_sync/${safeKey}.json`;
+  }
+
+  async function pushToCloud() {
+    const endpoint = getCloudEndpoint();
+    if (!endpoint) return;
+    setSyncStatus("Đang lưu lên đám mây...");
+    try {
+      const payload = {
+        updatedAt: Date.now(),
+        activeSubject: activeSubjectId,
+        subjects: {
+          mmt: loadState("mmt"),
+          os: loadState("os")
+        }
+      };
+      const res = await fetch(endpoint, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const now = new Date().toLocaleTimeString("vi-VN", { hour12: false });
+      setSyncStatus(`Đã đồng bộ lúc ${now}`, "ok");
+    } catch {
+      setSyncStatus("Lỗi đồng bộ (vẫn lưu cục bộ)", "err");
+    }
+  }
+
+  function scheduleCloudPush() {
+    if (!getCloudEndpoint()) return;
+    if (syncTimer) clearTimeout(syncTimer);
+    syncTimer = setTimeout(() => {
+      pushToCloud();
+    }, 450);
+  }
+
+  async function pullFromCloud(pushIfEmpty = false) {
+    const endpoint = getCloudEndpoint();
+    if (!endpoint) return;
+    setSyncStatus("Đang tải tiến độ...");
+    try {
+      const res = await fetch(endpoint);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      if (data && data.subjects) {
+        if (data.subjects.mmt) {
+          localStorage.setItem(getStorageKey("mmt"), JSON.stringify(data.subjects.mmt));
+        }
+        if (data.subjects.os) {
+          localStorage.setItem(getStorageKey("os"), JSON.stringify(data.subjects.os));
+        }
+        state = loadState(activeSubjectId);
+        saveState(true);
+        applySubjectUI();
+        switchMode(state.mode);
+        renderPractice();
+        const now = new Date().toLocaleTimeString("vi-VN", { hour12: false });
+        setSyncStatus(`Đã tải & đồng bộ (${now})`, "ok");
+      } else if (pushIfEmpty) {
+        await pushToCloud();
+      } else {
+        setSyncStatus("Kết nối thành công (chưa có dữ liệu)", "ok");
+      }
+      els.btnSyncNow.classList.remove("hidden");
+    } catch {
+      setSyncStatus("Không kết nối được Firebase", "err");
+    }
   }
 
   function getGroupName(id) {
-    const gr = META.groups.find((g) => g.id === id);
+    const gr = getMeta().groups.find((g) => g.id === id);
     return gr ? gr.name : `Nhóm ${id}`;
   }
 
   function populateDropdowns() {
-    META.chapters.forEach((ch) => {
+    const meta = getMeta();
+    const total = getQuestions().length;
+
+    els.filterChapter.innerHTML = `<option value="all">Tất cả ${meta.chapters.length} chương (${total} câu)</option>`;
+    els.examScope.innerHTML = `<option value="all">Tổng hợp cả ${meta.chapters.length} chương</option>`;
+    els.filterGroup.innerHTML = `<option value="all">Tất cả ${meta.groups.length} nhóm</option>`;
+
+    meta.chapters.forEach((ch) => {
       const opt1 = document.createElement("option");
       opt1.value = String(ch.id);
       opt1.textContent = `${ch.name} (Câu ${ch.range})`;
@@ -122,7 +269,7 @@
       els.examScope.appendChild(opt2);
     });
 
-    META.groups.forEach((gr) => {
+    meta.groups.forEach((gr) => {
       const opt = document.createElement("option");
       opt.value = String(gr.id);
       opt.textContent = gr.name;
@@ -136,7 +283,37 @@
     els.toggleInstantMode.checked = Boolean(state.practice.instantMode);
   }
 
+  function applySubjectUI() {
+    const meta = getMeta();
+    document.title = meta.title || "Ngân hàng câu hỏi trắc nghiệm";
+    els.appTitle.textContent = meta.title || "";
+    els.appSubtitle.textContent = meta.subtitle || "";
+    els.subMmt.classList.toggle("active", activeSubjectId === "mmt");
+    els.subOs.classList.toggle("active", activeSubjectId === "os");
+    populateDropdowns();
+  }
+
+  function switchSubject(subjectId) {
+    if (!SUBJECTS[subjectId] || subjectId === activeSubjectId) return;
+    if (examInterval) {
+      clearInterval(examInterval);
+      examInterval = null;
+    }
+    examSession = null;
+    els.examActive.classList.add("hidden");
+    els.examResultCard.classList.add("hidden");
+    els.examSetupCard.classList.remove("hidden");
+
+    activeSubjectId = subjectId;
+    state = loadState(activeSubjectId);
+    saveState();
+    applySubjectUI();
+    switchMode(state.mode);
+    renderPractice();
+  }
+
   function getFilteredQuestions() {
+    const QUESTIONS = getQuestions();
     const { chapter, group, status, search } = state.practice;
     const query = search.trim().toLowerCase();
 
@@ -162,6 +339,8 @@
   }
 
   function updateSummaryStats() {
+    const QUESTIONS = getQuestions();
+    const META = getMeta();
     const total = QUESTIONS.length;
     let done = 0;
     let correct = 0;
@@ -197,6 +376,7 @@
   }
 
   function renderPractice() {
+    const QUESTIONS = getQuestions();
     updateSummaryStats();
     const list = getFilteredQuestions();
     els.navCount.textContent = `${list.length} câu`;
@@ -211,10 +391,7 @@
     els.questionCard.classList.remove("hidden");
     els.emptyState.classList.add("hidden");
 
-    if (state.practice.currentIndex >= list.length) {
-      state.practice.currentIndex = 0;
-    }
-    if (state.practice.currentIndex < 0) {
+    if (state.practice.currentIndex >= list.length || state.practice.currentIndex < 0) {
       state.practice.currentIndex = 0;
     }
 
@@ -328,6 +505,8 @@
   }
 
   function exportCsv() {
+    const QUESTIONS = getQuestions();
+    const meta = getMeta();
     const header = ["ID", "Chương", "Nhóm", "Câu hỏi", "Đáp án đã chọn", "Đáp án đúng", "Kết quả"];
     const rows = [header];
 
@@ -355,7 +534,7 @@
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = "ket-qua-trac-nghiem-mang-may-tinh.csv";
+    a.download = meta.csvFilename || "ket-qua-trac-nghiem.csv";
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -373,11 +552,12 @@
   }
 
   function startExam() {
+    const QUESTIONS = getQuestions();
     const scope = els.examScope.value;
     const count = parseInt(els.examCount.value, 10);
     const minutes = parseInt(els.examMinutes.value, 10);
 
-    let pool = scope === "all"
+    const pool = scope === "all"
       ? QUESTIONS
       : QUESTIONS.filter((q) => String(q.chapter) === scope);
 
@@ -393,6 +573,7 @@
     els.examSetupCard.classList.add("hidden");
     els.examResultCard.classList.add("hidden");
     els.examActive.classList.remove("hidden");
+    els.btnFilterWrongExam.textContent = "Chỉ xem câu sai";
 
     renderActiveExam();
     startExamTimer();
@@ -540,6 +721,9 @@
 
   // ==================== EVENTS ====================
   function bindEvents() {
+    els.subMmt.addEventListener("click", () => switchSubject("mmt"));
+    els.subOs.addEventListener("click", () => switchSubject("os"));
+
     els.tabBank.addEventListener("click", () => switchMode("bank"));
     els.tabExam.addEventListener("click", () => switchMode("exam"));
 
@@ -617,10 +801,31 @@
       renderPractice();
     });
 
+    els.btnSyncConnect.addEventListener("click", () => {
+      const url = els.syncDbUrl.value.trim().replace(/\/+$/, "");
+      const key = els.syncKeyInput.value.trim();
+      if (!url || !url.startsWith("https://")) {
+        alert("Vui lòng nhập đúng URL Firebase Realtime Database (bắt đầu bằng https://...)");
+        return;
+      }
+      if (!key) {
+        alert("Vui lòng nhập Mã đồng bộ (ví dụ tên hoặc mã riêng của bạn).");
+        return;
+      }
+      syncConfig = { dbUrl: url, syncKey: key };
+      saveSyncConfig();
+      pullFromCloud(true);
+    });
+
+    els.btnSyncNow.addEventListener("click", () => {
+      pushToCloud();
+    });
+
     els.btnExportCsv.addEventListener("click", exportCsv);
 
     els.btnResetProgress.addEventListener("click", () => {
-      if (!confirm("Bạn có chắc chắn muốn xóa toàn bộ tiến độ làm bài hiện tại không?")) return;
+      const name = getMeta().shortName || "môn học này";
+      if (!confirm(`Bạn có chắc chắn muốn xóa toàn bộ tiến độ làm bài môn ${name} không?`)) return;
       state.answers = {};
       state.revealed = {};
       state.practice.currentIndex = 0;
@@ -667,8 +872,14 @@
   }
 
   // Init
-  populateDropdowns();
+  applySubjectUI();
   bindEvents();
   switchMode(state.mode);
   renderPractice();
+  if (els.syncDbUrl) els.syncDbUrl.value = syncConfig.dbUrl;
+  if (els.syncKeyInput) els.syncKeyInput.value = syncConfig.syncKey;
+  if (getCloudEndpoint()) {
+    els.btnSyncNow.classList.remove("hidden");
+    pullFromCloud(false);
+  }
 })();
