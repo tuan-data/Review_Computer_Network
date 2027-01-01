@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ngân hàng 200 câu hỏi trắc nghiệm Mạng máy tính</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="top-header">
+      <div class="header-inner">
+        <div class="brand-block">
+          <div class="brand-badge">&lt;/&gt;</div>
+          <div>
+            <h1 class="app-title" id="appTitle">Ngân hàng 200 câu hỏi trắc nghiệm Mạng máy tính</h1>
+            <p class="app-subtitle" id="appSubtitle">Phiên bản bổ sung trọng tâm &amp; bài tập tính toán (5 Chương — ĐH Thủy Lợi)</p>
+          </div>
+        </div>
+        <nav class="mode-tabs" aria-label="Chế độ học tập">
+          <button type="button" class="mode-tab active" data-mode="bank" id="tabBank">Ngân hàng &amp; Luyện tập</button>
+          <button type="button" class="mode-tab" data-mode="exam" id="tabExam">Thi thử tổng hợp</button>
+        </nav>
+      </div>
+    </header>
+
+    <main class="main-container">
+      <!-- 2-Column Summary Cards -->
+      <section class="summary-grid" aria-label="Thống kê tổng quan">
+        <div class="summary-card">
+          <div class="summary-label">TIẾN ĐỘ ÔN TẬP</div>
+          <div class="summary-main">
+            <span class="summary-value" id="statDone">0 / 200</span>
+            <span class="summary-sub" id="statPercent">0% hoàn thành</span>
+          </div>
+          <div class="progress-track">
+            <div class="progress-fill" id="progressFill" style="width: 0%"></div>
+          </div>
+        </div>
+        <div class="summary-card">
+          <div class="summary-label">ĐỘ CHÍNH XÁC</div>
+          <div class="summary-main">
+            <span class="summary-value" id="statAccuracy">0%</span>
+            <span class="summary-sub" id="statScoreDetail">Đúng 0 · Sai 0</span>
+          </div>
+          <div class="chapter-mini-bars" id="chapterMiniBars"></div>
+        </div>
+      </section>
+
+      <!-- BANK / PRACTICE MODE -->
+      <section id="bankView" class="view-section">
+        <!-- Filter Toolbar -->
+        <div class="toolbar-card">
+          <div class="filters-row">
+            <div class="filter-group">
+              <label for="filterChapter">Chương</label>
+              <select id="filterChapter">
+                <option value="all">Tất cả 5 chương (200 câu)</option>
+              </select>
+            </div>
+            <div class="filter-group">
+              <label for="filterGroup">Nhóm kiến thức</label>
+              <select id="filterGroup">
+                <option value="all">Tất cả 4 nhóm</option>
+              </select>
+            </div>
+            <div class="filter-group">
+              <label for="filterStatus">Trạng thái</label>
+              <select id="filterStatus">
+                <option value="all">Tất cả</option>
+                <option value="unanswered">Chưa làm</option>
+                <option value="answered">Đã làm</option>
+                <option value="correct">Làm đúng</option>
+                <option value="wrong">Làm sai</option>
+              </select>
+            </div>
+            <div class="filter-group filter-search">
+              <label for="filterSearch">Tìm nhanh</label>
+              <input type="text" id="filterSearch" placeholder="Từ khóa hoặc số câu..." />
+            </div>
+          </div>
+
+          <div class="actions-row">
+            <label class="toggle-label">
+              <input type="checkbox" id="toggleInstantMode" checked />
+              <span>Xem đáp án &amp; giải thích ngay</span>
+            </label>
+            <div class="action-buttons">
+              <button type="button" class="btn btn-secondary" id="btnExportCsv">Xuất CSV</button>
+              <button type="button" class="btn btn-danger-outline" id="btnResetProgress">Làm lại từ đầu</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Practice Workspace -->
+        <div class="practice-layout">
+          <!-- Question Card -->
+          <div class="question-panel">
+            <div class="question-card" id="questionCard">
+              <div class="q-meta">
+                <span class="q-badge q-badge-id" id="qNumberBadge">Câu 1 / 200</span>
+                <span class="q-badge q-badge-chapter" id="qChapterBadge">Chương 1</span>
+                <span class="q-badge q-badge-group" id="qGroupBadge">Kiến thức trọng tâm</span>
+              </div>
+
+              <h2 class="q-text" id="qText">Đang tải câu hỏi...</h2>
+
+              <div class="options-list" id="optionsList"></div>
+
+              <div class="explanation-box hidden" id="explanationBox">
+                <div class="explanation-title" id="explanationTitle">Giải thích</div>
+                <p class="explanation-body" id="explanationBody"></p>
+              </div>
+
+              <div class="q-footer">
+                <button type="button" class="btn btn-secondary" id="btnPrev">← Câu trước</button>
+                <div class="q-footer-center">
+                  <button type="button" class="btn btn-primary hidden" id="btnReveal">Kiểm tra đáp án</button>
+                  <span class="keyboard-hint">Phím tắt: A–D hoặc 1–4 · ← / →</span>
+                </div>
+                <button type="button" class="btn btn-primary" id="btnNext">Câu tiếp →</button>
+              </div>
+            </div>
+
+            <div class="empty-state hidden" id="emptyState">
+              <p>Không có câu hỏi nào khớp với bộ lọc hiện tại.</p>
+              <button type="button" class="btn btn-secondary" id="btnClearFilters">Xóa bộ lọc</button>
+            </div>
+          </div>
+
+          <!-- Question Navigator -->
+          <aside class="navigator-panel">
+            <div class="navigator-card">
+              <div class="navigator-header">
+                <h3>Danh sách câu hỏi</h3>
+                <span class="nav-count" id="navCount">200 câu</span>
+              </div>
+              <div class="navigator-legend">
+                <span><i class="dot dot-current"></i>Đang xem</span>
+                <span><i class="dot dot-correct"></i>Đúng</span>
+                <span><i class="dot dot-wrong"></i>Sai</span>
+                <span><i class="dot dot-unanswered"></i>Chưa làm</span>
+              </div>
+              <div class="navigator-grid" id="navigatorGrid"></div>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- EXAM MODE -->
+      <section id="examView" class="view-section hidden">
+        <!-- Exam Setup -->
+        <div class="exam-setup-card" id="examSetupCard">
+          <h2>Thiết lập bài thi thử</h2>
+          <p class="exam-desc">Chọn phạm vi và số lượng câu hỏi để kiểm tra kiến thức có bấm giờ như thi thật.</p>
+          <div class="exam-form-grid">
+            <div class="filter-group">
+              <label for="examScope">Phạm vi</label>
+              <select id="examScope">
+                <option value="all">Tổng hợp cả 5 chương</option>
+              </select>
+            </div>
+            <div class="filter-group">
+              <label for="examCount">Số câu hỏi</label>
+              <select id="examCount">
+                <option value="20">20 câu</option>
+                <option value="40" selected>40 câu</option>
+                <option value="50">50 câu</option>
+                <option value="100">100 câu</option>
+                <option value="200">200 câu (toàn bộ)</option>
+              </select>
+            </div>
+            <div class="filter-group">
+              <label for="examMinutes">Thời gian làm bài</label>
+              <select id="examMinutes">
+                <option value="15">15 phút</option>
+                <option value="30">30 phút</option>
+                <option value="45" selected>45 phút</option>
+                <option value="60">60 phút</option>
+                <option value="90">90 phút</option>
+              </select>
+            </div>
+          </div>
+          <div class="exam-setup-actions">
+            <button type="button" class="btn btn-primary btn-lg" id="btnStartExam">Bắt đầu làm bài</button>
+          </div>
+        </div>
+
+        <!-- Active Exam -->
+        <div class="exam-active hidden" id="examActive">
+          <div class="exam-topbar">
+            <div class="exam-progress-info">
+              <span id="examProgressText">Đã trả lời: 0 / 40</span>
+            </div>
+            <div class="exam-timer" id="examTimer">45:00</div>
+            <button type="button" class="btn btn-primary" id="btnSubmitExam">Nộp bài</button>
+          </div>
+          <div id="examQuestionsContainer" class="exam-questions-list"></div>
+        </div>
+
+        <!-- Exam Result -->
+        <div class="exam-result-card hidden" id="examResultCard">
+          <div class="result-header">
+            <div>
+              <h2>Kết quả bài thi</h2>
+              <p id="examResultSummary"></p>
+            </div>
+            <div class="result-score-badge" id="examScoreBadge">0 / 10</div>
+          </div>
+          <div class="result-actions">
+            <button type="button" class="btn btn-secondary" id="btnFilterWrongExam">Chỉ xem câu sai</button>
+            <button type="button" class="btn btn-primary" id="btnNewExam">Tạo đề thi mới</button>
+          </div>
+          <div id="examReviewList" class="exam-questions-list"></div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="app-footer">
+      Ngân hàng 200 câu hỏi trắc nghiệm Mạng máy tính · Tập trung mảng kiến thức bổ sung &amp; bài tập tính toán (5 Chương)
+    </footer>
+  </div>
+
+  <script src="questions.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
